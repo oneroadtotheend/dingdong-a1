@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>叮咚 A1 · 配置中心</title><link rel="stylesheet" href="/admin.css"><script src="/admin.js" defer></script><script src="/music.js" defer></script><script src="/xiaozhi.js" defer></script><script src="/alarms.js" defer></script></head>
+<body><main><header><span class="tag">DINGDONG A1 / 本机管理</span><h1>叮咚 A1 配置中心</h1><p>对话、音乐与连接设置保存在音箱上，语音识别和合成由远端服务提供。</p></header>
+<section id="login"><h2>解锁管理端</h2><p>输入音箱的管理口令。口令只保留在当前页面内存，锁定或刷新后需要重新输入。</p><label>管理口令<input id="token" type="password" autocomplete="off" placeholder="输入音箱管理口令"></label><button id="connect" type="button">连接音箱</button></section>
+<div id="console" hidden><section class="status"><span class="tag">设备状态</span><h2>运行概览</h2><div class="status-grid"><pre id="status"></pre><pre id="last-round"></pre></div><div class="actions"><button id="refresh" type="button" class="secondary">刷新状态</button><button id="reload" type="button" class="secondary">重新读取配置</button><button id="logout" type="button" class="secondary">锁定页面</button></div></section>
+<nav class="console-nav"><a href="#alarms">闹钟</a><a href="#music-sources">音乐源</a><a href="#music-library">曲库与播放</a><a href="#wake-reply">唤醒音色</a><a href="#xiaozhi">小智云端</a><a href="#config">对话与连接</a><a href="#speech">语音合成</a></nav><section id="alarms">
+<div class="provider-title"><h2>闹钟</h2><small id="alarm-clock">正在读取音箱时间</small></div>
+<div id="alarm-ringing" hidden><strong id="ring-name">正在响铃</strong><div class="actions"><button type="button" id="alarm-stop">停止响铃</button><button type="button" class="secondary" id="alarm-snooze">再睡 5 分钟</button></div></div>
+<div id="alarm-later" hidden><span></span> <button type="button" class="secondary" id="alarm-cancel-later">取消贪睡</button></div>
+<div id="alarm-sound" hidden>
+<div class="provider-title"><label for="alarm-tone">闹钟铃声</label><small role="status" id="alarm-tone-state"></small></div>
+<div class="tone-controls">
+<select id="alarm-tone" aria-describedby="alarm-tone-note"></select>
+<button type="button" class="secondary" id="alarm-preview">试听</button>
+<button type="button" id="alarm-tone-save">保存铃声</button>
+</div>
+<small id="alarm-tone-note">试听会在当前浏览器播放。保存后用于所有闹钟。</small>
+</div>
+<div id="alarm-list"></div>
+<form id="alarm-form" hidden>
+<div class="grid"><label>响铃时间<input id="alarm-time" type="time" required value="07:00"></label><label>名称（选填）<input id="alarm-label" maxlength="32" placeholder="起床"></label></div>
+<label>重复<select id="alarm-repeat"><option value="0">仅一次 · 下一个该时刻</option><option value="127">每天</option><option value="31">周一至周五</option><option value="96">周六、周日</option><option value="custom">自选星期</option></select></label>
+<div id="alarm-days" hidden></div>
+<label class="check"><input type="checkbox" id="alarm-enabled" checked>启用闹钟</label>
+<div class="actions"><button id="alarm-save" type="submit">保存闹钟</button><button type="button" class="secondary" id="alarm-cancel">取消</button></div>
+</form>
+<div class="actions"><button type="button" id="alarm-add">添加闹钟</button><button type="button" class="secondary" id="alarm-refresh">刷新闹钟</button><button type="button" class="secondary" id="alarm-test">静音自检</button></div>
+<p role="status" id="alarm-result"></p>
+<small>响铃时喊“叮咚叮咚”，音箱会停铃并听你说话。只想停铃，短按叮咚键即可。<br>按音箱当地时间响铃，2 分钟后自动停止。静音自检只检查定时触发。语音可说“帮我定明天早上七点半的闹钟”。</small>
+</section>
+<section id="music-sources">
+<div class="provider-title"><h2>音乐源配置</h2><small>各音源单独保存</small></div>
+<div class="source-order">
+<h3 id="source-order-title">语音点歌优先级</h3>
+<p>按从上到下的顺序尝试，找不到歌曲或无法播放时自动换源。说出平台名时，只在该平台点歌。</p>
+<ol id="source-order-list" aria-labelledby="source-order-title"></ol>
+<div class="source-order-tools">
+<button type="button" id="save-source-order" disabled>保存顺序</button>
+<button type="button" class="secondary" id="reset-source-order" disabled>撤销调整</button>
+<small>保存后优先级依次为 10、20、30…，数值越小越优先。</small>
+</div>
+<p id="source-order-status" role="status"></p>
+</div>
+<div class="provider-tabs" role="tablist" aria-label="音乐源">
+<button type="button" role="tab" id="tab-netease" aria-selected="true" aria-controls="panel-netease">网易云音乐</button>
+<button type="button" role="tab" id="tab-qq" aria-selected="false" aria-controls="panel-qq">QQ 音乐</button>
+<button type="button" role="tab" id="tab-kugou" aria-selected="false" aria-controls="panel-kugou">酷狗音乐</button>
+<button type="button" role="tab" id="tab-nas" aria-selected="false" aria-controls="panel-nas">本地 NAS</button>
+</div>
+<form role="tabpanel" id="panel-netease" aria-labelledby="tab-netease">
+<h3>网易云音乐</h3>
+<label>网易云 API 根地址<input id="music-url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="1024" required placeholder="192.168.1.10:3000 或 https://域名"></label>
+<small>局域网 IP 可直接填写端口。切换网关后需重新扫码，音箱只保留上一个已登录地址的备用登录。</small>
+<small id="net-previous" hidden></small>
+<label class="check" id="net-restore-row" hidden><input type="checkbox" id="net-restore">恢复这个地址的备用登录</label>
+<div class="qr-options">
+<button type="submit" class="secondary">保存网易云配置</button>
+<button type="button" id="netease-qr" aria-haspopup="dialog" aria-controls="music-qr-dialog">网易云扫码登录</button>
+<button type="button" id="net-order" class="secondary">启用与优先级</button>
+</div>
+<p id="netease-msg" role="status"></p>
+<div class="manual-cookie">
+<label>手动设置 Cookie <small id="music-key-state"></small><textarea id="music-cookie" rows="3" maxlength="16384" autocomplete="off" placeholder="留空保留原登录态"></textarea></label>
+<label class="check"><input id="music-clear" type="checkbox">清除网易云登录信息（含备用）</label>
+<small>手动修改后，请点击上方的“保存网易云配置”。</small>
+</div>
+</form>
+<form role="tabpanel" id="panel-qq" aria-labelledby="tab-qq" hidden>
+<h3>QQ 音乐<span id="qq-state"></span><span id="qq-login-state"></span></h3>
+<label>QQ 音乐源地址<input id="qq-url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="1024" required placeholder="192.168.1.10:3300 或 https://域名"></label>
+<small>填写 QQMusicApi 兼容网关的根地址，保存后可按网关支持的方式扫码登录。</small>
+<label>网关访问口令 <small id="qq-key-state"></small><input id="qq-token" type="password" maxlength="4096" autocomplete="new-password" placeholder="选填，仅填写 Bearer 口令"></label>
+<label class="check"><input id="qq-clear" type="checkbox">清除已保存的口令</label>
+<label class="check" id="qq-clear-login-row" hidden><input id="qq-clear-login" type="checkbox">保存时清除 QQ 音乐的扫码登录状态</label>
+<div class="grid provider-options"><label>优先级 <small>数值越小越优先</small><input id="qq-priority" type="number" min="0" max="1000" required value="80"></label>
+<label class="check"><input type="checkbox" id="qq-enabled" checked>保存后启用</label></div>
+<div class="actions"><button type="submit">保存 QQ 音乐配置</button><button type="button" class="secondary" id="qq-test">测试连接</button><button type="button" class="secondary" id="qq-browse" hidden>去曲库搜索</button></div>
+<p id="qq-msg" role="status"></p>
+<div class="qr-options">
+<button type="button" id="qq-qr" aria-haspopup="dialog" aria-controls="music-qr-dialog">QQ扫码登录</button>
+<button type="button" id="wechat-qr" aria-haspopup="dialog" aria-controls="music-qr-dialog">微信扫码登录</button>
+</div></form>
+<form role="tabpanel" id="panel-kugou" aria-labelledby="tab-kugou" hidden>
+<h3>酷狗音乐<span id="kugou-state"></span></h3>
+<label>酷狗搜索 API 根地址<input id="kugou-url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="1024" required placeholder="192.168.1.10:3000 或 https://域名"></label>
+<small>填写 KuGouMusicApi 地址。NAS 已通过 kg2lx 登录时，可在下方绑定播放授权。</small>
+<label>搜索接口口令（选填） <small id="kugou-key-state"></small><input id="kugou-token" type="password" maxlength="4096" autocomplete="new-password" placeholder="没有设置访问限制就留空"></label>
+<label class="check"><input id="kugou-clear" type="checkbox">清除已保存的口令</label>
+<label>NAS 播放授权（kg2lx，选填） <small id="kugou-binding"></small><input type="password" id="kugou-script" maxlength="2048" autocomplete="new-password" placeholder="粘贴音源脚本链接，留空保留原绑定"></label>
+<small>复制 kg2lx 账号下的音源链接（/s/…js）。无需填写 NAS 密码或管理令牌。请勿分享此链接。</small>
+<small>部分酷狗音频使用网关提供的 HTTP 临时地址，传输未加密。音箱不会向该媒体站点发送账号口令。</small>
+<label class="check" id="kugou-unbind-row" hidden><input id="kugou-unbind" type="checkbox">保存时解除音箱上的 kg2lx 绑定</label>
+<div class="grid provider-options"><label>优先级 <small>数值越小越优先</small><input id="kugou-priority" type="number" min="0" max="1000" required value="90"></label>
+<label class="check"><input type="checkbox" id="kugou-enabled" checked>保存后启用</label></div>
+<div class="actions"><button type="submit">保存酷狗音乐配置</button><button type="button" class="secondary" id="kugou-test">测试连接</button><button type="button" class="secondary" id="kugou-browse" hidden>去曲库搜索</button></div>
+<p id="kugou-msg" role="status"></p></form>
+<form role="tabpanel" id="panel-nas" aria-labelledby="tab-nas" hidden>
+<h3>Navidrome 本地音乐库<span id="nas-state"></span></h3>
+<label>NAS 音乐服务地址<input id="nas-url" type="url" required maxlength="1024" placeholder="http://NAS地址:4533"></label>
+<small>支持 Navidrome 等兼容 Subsonic 的服务。填写服务根地址，无需添加 /rest。</small>
+<div class="grid"><label>用户名<input id="nas-user" maxlength="128" autocomplete="off" required placeholder="音乐库账号"></label>
+<label>密码 <small id="nas-key-state"></small><input id="nas-password" type="password" maxlength="1024" autocomplete="new-password" placeholder="首次填写，之后留空保留"></label></div>
+<label>MP3 转码码率<select id="nas-rate"><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320" selected>320 kbps</option></select></label>
+<small>播放 FLAC 等无损文件时向 NAS 请求转码，实际格式取决于服务端设置。</small>
+<div class="grid provider-options"><label>优先级 <small>数值越小越优先</small><input id="nas-priority" type="number" min="0" max="1000" required value="20"></label>
+<label class="check"><input type="checkbox" id="nas-enabled" checked>保存后启用</label></div>
+<div class="actions"><button type="submit">保存NAS配置</button><button type="button" class="secondary" id="nas-test">测试连接</button><button type="button" class="secondary" id="nas-browse" hidden>去曲库搜索</button></div>
+<p id="nas-msg" role="status"></p></form>
+<dialog id="music-qr-dialog" aria-labelledby="music-qr-title" aria-describedby="music-qr-status">
+<h2 id="music-qr-title">扫码登录</h2>
+<img id="music-qr-image" alt="登录二维码" width="240" height="240" hidden>
+<p id="music-qr-status" role="status"></p>
+<small id="music-qr-time" role="timer"></small>
+<div class="actions">
+<button id="music-qr-refresh" type="button">刷新二维码</button>
+<button id="music-qr-close" type="button" class="secondary" autofocus>关闭</button>
+</div>
+</dialog>
+</section>
+<section id="music-library"><span class="tag">音乐库</span><h2>网络与本地音乐</h2>
+<div class="player">
+ <div class="player-main">
+  <div class="now-record">
+   <div class="record-art"><img id="player-cover" alt="专辑封面" hidden></div>
+   <div class="record-credit">
+    <span id="player-state">待机</span>
+    <strong id="player-title">尚未播放</strong>
+    <div id="player-artist"></div><small id="player-album"></small>
+   </div>
+  </div>
+  <div class="player-time"><span id="player-elapsed">0:00</span><progress id="player-progress" max="1" value="0" aria-label="播放进度"></progress><span id="player-duration">0:00</span></div>
+  <div class="transport">
+   <button type="button" data-command="PREVIOUS">上一首</button><button type="button" data-command="PAUSE" hidden>暂停</button><button type="button" data-command="RESUME">继续</button><button type="button" data-command="NEXT">下一首</button><button type="button" data-command="STOP">停止</button>
+  </div>
+  <div class="player-tools">
+   <select id="player-repeat" aria-label="播放方式"><option value="off">顺序播放</option><option value="list">列表循环</option><option value="one">单曲循环</option></select>
+   <label>音量<input id="player-volume" type="range" min="0" max="16" step="1"><span id="volume-label"></span></label>
+  </div>
+  <small id="player-note"></small>
+ </div>
+ <div class="lyric-panel">
+  <div class="lyric-head"><strong>歌词</strong><small id="lyric-mode"></small><button class="secondary" id="lyric-retry" type="button" hidden>重新加载</button></div>
+  <div id="player-lyrics" role="region" aria-label="当前歌曲歌词" tabindex="0">选一首歌开始播放</div>
+ </div>
+</div>
+<div id="player-queue">
+<div class="mix-heading"><h3><span id="playlist-heading">播放歌单</span> <span id="queue-count">0 首</span></h3><button id="mix-library" type="button" class="secondary">换一批</button><button id="play-all" type="button" disabled>播放全部</button></div>
+<div class="library-tools"><select id="library-source" aria-label="选择音乐源"><option value="">全部已启用音乐源</option></select><input id="library-query" maxlength="256" placeholder="歌名或歌手" aria-label="搜索曲库"><button id="search-library" type="button">搜索</button><button id="browse-library" type="button" class="secondary">浏览曲库</button></div>
+<div id="provider-links"></div>
+<div class="list-notice"><p id="library-count" role="status"></p><button id="back-queue" class="secondary" type="button" hidden>返回歌单</button></div>
+<div id="queue-tracks"></div>
+<div id="library-pager" class="actions" hidden><button id="previous-page" type="button" class="secondary">上一页</button><button id="next-page" type="button" class="secondary">下一页</button></div>
+</div>
+<h2>已保存的音乐源</h2><p>可添加音箱上的文件夹，或你有权访问的 M3U 和 JSON 音乐库。网络歌单扫描只读取目录，播放时才下载音频。</p>
+<div id="source-list"></div><p id="scan-state"></p><button id="new-source" type="button" class="secondary">添加目录或歌单</button>
+<form id="source-form" hidden><input id="source-id" type="hidden"><div class="grid"><div><label>名称<input id="source-name" maxlength="80" required></label><label>类型<select id="source-type"><option value="local">音箱本地文件夹</option><option value="m3u">HTTP(S) M3U / M3U8 文件歌单</option><option value="json">HTTP(S) JSON 曲库</option><option value="qqmusic">QQ音乐授权网关 / JSON歌单</option><option value="netease" hidden>已有网易云会员源</option></select></label><label>优先级（数值越小越优先）<input id="source-priority" type="number" min="0" max="1000" step="1" value="10" required></label><label class="check"><input id="source-enabled" type="checkbox" checked>启用</label></div><div><label id="source-path-group">音箱目录<input id="source-path" maxlength="1024" placeholder="/mnt/sdcard/Music"></label><div id="source-network-group" hidden><label>歌单地址 <small id="source-current-url"></small><input id="source-url" type="url" maxlength="4096" placeholder="编辑时留空保留原地址"></label><label>Bearer 访问口令 <small id="source-token-state"></small><input id="source-token" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留已有口令"></label><label class="check"><input id="source-clear-token" type="checkbox">清除访问口令</label><small>M3U 支持 EXTINF 曲目标题和相对文件地址；不支持 HLS 直播分片。JSON 格式为 {"tracks":[{"title":"歌名","artist":"歌手","url":"音频地址"}]}。QQ音乐类型须填写你有权访问的网关JSON歌单地址；不直接解析QQ分享链接，不提供版权或付费限制绕过。每个音乐源最多索引1000首。</small></div><p id="source-netease-note" hidden>网易云接口和登录态在上方“音乐源配置”中修改。此处可控制启用和优先级。</p></div></div><div class="actions"><button id="save-source" type="submit">保存音乐源</button><button id="cancel-source" type="button" class="secondary">收起</button></div></form>
+<h2>上传到音箱</h2><p>音频保存到音箱 SD 卡，可以离线播放。单个文件最多60MB，同名文件不会被覆盖。</p><input id="music-files" type="file" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus" multiple><button id="upload-music" type="button" class="secondary">上传并扫描</button><p id="music-message" role="status" aria-live="polite"></p></section>
+
+<section id="wake-reply"><h2>唤醒回复音色</h2><p>音箱会直接播放保存好的“我在”。更换小智音色后，点「更新小智音色」，两分钟内唤醒音箱并说“请只回答两个字，我在”。只有小智恰好回答“我在”时才会替换旧回复。</p><button id="wr-xz-arm" type="button">更新小智音色</button><button id="wr-xz-enable" type="button">使用已保存的小智音色</button><button id="wr-xz-local" type="button">恢复内置回复</button><p id="wr-current"></p><details><summary>其他音色 · 独立 TTS 接口</summary><form id="wr-form"><label>完整TTS地址<input id="wr-url" type="url" placeholder="https://服务地址/v1/audio/speech"></label><label>模型<input id="wr-model" maxlength="256"></label><label>音色<input id="wr-voice" maxlength="256"></label><label>新API密钥（留空保留）<input id="wr-key" type="password" autocomplete="new-password"></label><label><input id="wr-clear" type="checkbox">清除密钥</label><label><input id="wr-enabled" type="checkbox">使用已缓存的云端音色</label><button type="submit">保存音色配置</button></form><button id="wr-generate" type="button">生成并缓存“我在”</button><button id="wr-refresh" type="button">读取缓存状态</button><p id="wr-status"></p><small>保存新音色后先生成缓存，再勾选启用并保存。生成操作会调用所配置的云端服务，可能消耗额度。返回音频须为WAV，最长5秒。</small></details></section><section id="xiaozhi"><span class="tag">小智云端</span><h2>小智语音接入</h2><p>可将语音识别、对话和合成切换到小智服务，音乐和按键仍由音箱处理。原有服务配置保留，关闭下方开关即可切回。音色在小智控制台选择。</p><form id="xz-form"><label>配置服务地址<input id="xz-ota" type="url" required maxlength="1024"></label><label>设备ID（MAC格式）<input id="xz-device" required maxlength="17"></label><small>默认使用音箱自己的MAC。如果之前绑定的是另一客户端身份，请核对小智控制台中的设备ID；不要填写他人的设备ID。</small><label class="check"><input id="xz-enabled" type="checkbox">启用小智云端语音</label><button id="xz-save" type="submit">保存接入设置</button></form><div class="actions"><button id="xz-check" type="button">检查云端连接</button><button id="xz-activate" type="button" class="secondary">确认已完成绑定</button><button id="xz-refresh" type="button" class="secondary">刷新状态</button><a href="https://xiaozhi.me/" target="_blank" rel="noopener noreferrer">打开小智控制台</a></div><pre id="xz-status">尚未读取</pre><p id="xz-code"></p><p>先保存地址并检查连接，绑定就绪后再启用。初版为单轮对话；每轮回复音频最长30秒。小智服务的额度与音色以账号实际可用项为准。</p></section>
+<form id="config"><div class="grid"><section><span class="tag">01 / 音箱本机</span><h2>对话模型</h2><p>由音箱直接调用 OpenAI 兼容接口。保存不会发送云端测试请求。</p><label class="check"><input id="llm-enabled" type="checkbox">启用云端对话</label><label>接口根地址<input id="llm-url" type="url" maxlength="1024" placeholder="https://api.minimax.cn/v1"></label><label>模型名称<input id="llm-model" maxlength="256"></label><label>新密钥 <small id="llm-key-state"></small><input id="llm-key" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留原密钥"></label><label class="check"><input id="llm-clear" type="checkbox">清除模型密钥</label></section>
+<section><span class="tag">02 / 远端连接</span><h2>语音服务</h2><p>音箱向此地址提交录音并获取合成语音。管理口令用于下方读取和修改远端 TTS。</p><label>语音接口根地址<input id="speech-url" type="url" maxlength="1024" required placeholder="http://服务器地址:17882"></label><label>新设备口令 <small id="device-key-state"></small><input id="device-key" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留设备口令"></label><label>远端管理根地址<input id="speech-admin-url" type="url" maxlength="1024" placeholder="http://服务器地址:17881"></label><label>新远端管理口令 <small id="speech-key-state"></small><input id="speech-key" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留管理口令"></label><label class="check"><input id="speech-clear" type="checkbox">清除远端管理口令</label></section>
+</div>
+<section class="save"><div><h2>保存到音箱</h2><p>密钥与口令不回显。保存后后续请求使用新配置，音乐播放和唤醒进程保持运行。</p></div><button type="submit" id="save">保存音箱配置</button></section></form>
+<section id="speech"><span class="tag">04 / 远端语音合成</span><h2>语音与音色</h2><p>由音箱连接远端管理接口读取。修改此处会保存到实际执行语音合成的服务。请先保存上方连接设置。</p><button id="load-speech" type="button" class="secondary">读取远端语音配置</button><p id="speech-message">尚未读取。音箱能访问远端服务时可配置。</p>
+<form id="speech-config" hidden><div class="grid"><div><label>服务类型<select id="tts-provider"><option value="local">远端本地 VITS / AISHELL3</option><option value="openai">OpenAI 兼容云端 TTS / WAV</option></select></label><label>本地说话人 ID<input id="tts-speaker" type="number" min="0" max="173" step="1" required></label><label>语速<input id="tts-speed" type="number" min="0.5" max="2" step="0.1" required></label></div><div id="cloud-tts" hidden><label>接口根地址<input id="tts-url" type="url" maxlength="1024"></label><label>模型名称<input id="tts-model" maxlength="256"></label><label>音色名称<input id="tts-voice" maxlength="256"></label><label>新密钥 <small id="tts-key-state"></small><input id="tts-key" type="password" maxlength="4096" autocomplete="new-password" placeholder="留空保留原密钥"></label><label class="check"><input id="tts-clear" type="checkbox">清除 TTS 密钥</label></div></div><p>保存不会自动合成或调用付费模型。单次回复音频上限为 30 秒。</p><button type="submit" id="save-speech">保存远端语音配置</button></form></section></div>
+<p id="message" role="status" aria-live="polite"></p><footer>Wi-Fi 配网仍可长按叮咚键约 3 秒进入 · 配置页面运行在音箱本机</footer></main></body></html>

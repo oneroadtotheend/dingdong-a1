@@ -1,0 +1,148 @@
+// Only metadata is simulated. The production methods are inserted by test_voice_title_287.py.
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.*;
+
+public class VoiceTitle287 {
+    static final String KG = "kugou-online", NE = "netease", NAS = "nas-library";
+    static final String ARTIST = "周杰伦", OTHER = "测试歌手";
+    static final class NativeBrain {
+        /*ANSWER*/
+        /*PARSER*/
+    }
+    static final class NativeNas { static final String ID = NAS; }
+    static final class NativeQqMusic { static final String ID = "qq-online"; }
+    static final class NativeKugou { static final String ID = KG; }
+    static final class NativeSettings {
+        static final class Invalid extends Exception {
+            Invalid(int code, String message) { super(message); }
+        }
+    }
+    static final class JSONObject {
+        final String id;
+        JSONObject(String id) { this.id = id; }
+        String getString(String key) { return id; }
+        String optString(String key) { return id; }
+        int optInt(String key) { return 10; }
+    }
+    static final class NativeNetease {
+        static final class Track {
+            final String source, id, title, artist, local = "";
+            Track(String source, String title, String artist) {
+                this.source = source;
+                this.title = title;
+                this.artist = artist;
+                id = source + "/" + title + "/" + artist;
+            }
+        }
+        List<Track> search(String q) { return Collections.emptyList(); }
+    }
+    static final class NativeMusicMix {
+        static List<NativeNetease.Track> load(String id, Sources s, NativeNetease library) {
+            throw new AssertionError("unexpected random selection");
+        }
+    }
+    static final class Prefs { String getString(String key, String fallback) { return fallback; } }
+    static final class Host {
+        int prompts;
+        void log(String message) {}
+        String command(int port, String what, int timeout) { prompts++; return "OK"; }
+    }
+    static final class Context { File getFilesDir() { return new File("."); } }
+
+    final class Sources {
+        final List<String> nasQueries = new ArrayList<>();
+        final List<String> reads = new ArrayList<>();
+        List<JSONObject> ordered(boolean localOnly) {
+            return Arrays.asList(new JSONObject(KG), new JSONObject(NE), new JSONObject(NAS));
+        }
+        List<NativeNetease.Track> list(String id) {
+            reads.add(id);
+            return Collections.emptyList();
+        }
+        boolean available(NativeNetease.Track t) { return true; }
+        List<NativeNetease.Track> nasSearch(String q) {
+            nasQueries.add(q);
+            if (scenario.equals("cancel")) generation.incrementAndGet();
+            if (scenario.equals("exact") && q.equals(query)) return Collections.singletonList(original);
+            if (!q.equals(song)) return Collections.emptyList();
+            if (scenario.equals("cover")) return Collections.singletonList(cover);
+            // A comparison by title alone would select the first, wrong artist.
+            return Arrays.asList(cover, original);
+        }
+        List<NativeNetease.Track> qqSearch(String q) { throw new AssertionError("unexpected QQ search"); }
+        List<NativeNetease.Track> kugouSearch(String q) { return Collections.singletonList(kg); }
+    }
+
+    final AtomicInteger generation = new AtomicInteger(1);
+    final Sources sources = new Sources();
+    final NativeNetease library = new NativeNetease();
+    final Host host = new Host();
+    final Context context = new Context();
+    final Prefs prefs = new Prefs();
+    final List<NativeNetease.Track> playlist = new ArrayList<>();
+    boolean closed, voiceSelection;
+    String title = "", voiceNote = "", state = "loading";
+    NativeNetease.Track selectedTrack;
+    long positionMs, durationMs;
+    Thread worker = Thread.currentThread();
+
+    /*CANCEL*/
+    /*SELECT*/
+
+    final String scenario, song, query;
+    final NativeNetease.Track kg, original, cover;
+    final List<String> attempts = new ArrayList<>();
+
+    VoiceTitle287(String scenario) {
+        this.scenario = scenario;
+        song = "inner-de".equals(scenario) || "nas-only".equals(scenario) ? "听妈妈的话" : "简单爱";
+        query = ARTIST + (scenario.equals("no-de") ? "" : "的") + song;
+        kg = new NativeNetease.Track(KG, song, ARTIST);
+        original = new NativeNetease.Track(NAS, song, ARTIST);
+        cover = new NativeNetease.Track(NAS, song, OTHER);
+    }
+
+    boolean runTrack(NativeNetease.Track candidate, int ticket, long seekMs, boolean fromPlan) {
+        attempts.add(candidate.id);
+        return !candidate.source.equals(KG);
+    }
+
+    void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError(reason + " / searches=" + sources.nasQueries
+                + " / reads=" + sources.reads + " / attempts=" + attempts + " / prompts=" + host.prompts);
+    }
+
+    void run() throws Exception {
+        boolean explicit = scenario.equals("explicit");
+        String platform = explicit ? "用酷狗音乐" : scenario.equals("nas-only") ? "用NAS" : "";
+        String speech = "叮咚叮咚，" + platform + "播放" + ARTIST
+                + (scenario.equals("no-de") ? "" : "的") + "《" + song + "》。";
+        NativeBrain.Answer answer = new NativeBrain().musicAnswer(speech);
+        check(answer != null && query.equals(answer.query), "incorrect speech parsing");
+        chooseVoice(answer, 1);
+        if (explicit) {
+            check(sources.nasQueries.isEmpty() && !sources.reads.contains(NAS) && !sources.reads.contains(NE),
+                  "restricted platform escaped");
+        } else if (scenario.equals("exact") || scenario.equals("cancel")) {
+            check(sources.nasQueries.equals(Collections.singletonList(query)), "unexpected second query");
+        } else {
+            check(sources.nasQueries.equals(Arrays.asList(query, song)), "expected full query then title");
+        }
+        if (scenario.equals("cancel")) {
+            check(attempts.equals(Collections.singletonList(kg.id)) && host.prompts == 0, "continued after cancel");
+        } else if (scenario.equals("nas-only")) {
+            check(attempts.equals(Collections.singletonList(original.id)) && host.prompts == 0
+                    && sources.reads.equals(Collections.singletonList(NAS)), "NAS-only fallback");
+        } else if (explicit || scenario.equals("cover")) {
+            check(attempts.equals(Collections.singletonList(kg.id)), "unexpected playback");
+            check(host.prompts == 1 && "error".equals(state) && selectedTrack == null, "expected a clean failure");
+        } else {
+            check(attempts.equals(Arrays.asList(kg.id, original.id)) && host.prompts == 0,
+                  "expected failed Kugou then the requested artist on NAS");
+        }
+    }
+
+    public static void main(String[] args) throws Exception { new VoiceTitle287(args[0]).run(); }
+}

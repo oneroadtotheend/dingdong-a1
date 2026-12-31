@@ -1,0 +1,379 @@
+// Insert only the live parser, source selection and cancellation code. No Android or network classes.
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.*;
+
+public class Voice286 {
+    static final class NativeBrain {
+        /*ANSWER*/
+        /*PARSER*/
+    }
+    static final class NativeNas { static final String ID = "nas-library"; }
+    static final class NativeQqMusic { static final String ID = "qq-online"; }
+    static final class NativeKugou { static final String ID = "kugou-online"; }
+    static final class NativeSettings {
+        static final class Invalid extends Exception {
+            Invalid(int code, String message) { super(message); }
+        }
+    }
+    static final String KG = NativeKugou.ID, QQ = NativeQqMusic.ID, NAS = NativeNas.ID;
+    static final String NE = "netease", LOCAL = "local-library";
+    static final String NAME = "样本甲二八六", OTHER = "样本乙二八六", ARTIST = "测试员";
+    static final String FAKE_FILE = "data.fixture";
+    static final class JSONObject {
+        final String id, type;
+        final int priority;
+        JSONObject(String id, int priority) {
+            this.id = id;
+            this.priority = priority;
+            type = id.equals(LOCAL) ? "local" : id.equals(KG) ? "kugouapi" :
+                   id.equals(NAS) ? "navidrome" : id.equals(QQ) ? "qqapi" : id;
+        }
+        String getString(String key) { return key.equals("id") ? id : type; }
+        String optString(String key) { return getString(key); }
+        int optInt(String key) { return priority; }
+    }
+    static final class NativeNetease {
+        static final class Track {
+            final String source, id, title, artist, local;
+            Track(String source, String title) {
+                this.source = source;
+                this.title = title;
+                id = source + "-" + title;
+                artist = ARTIST;
+                local = source.equals(LOCAL) ? FAKE_FILE : "";
+            }
+        }
+        final Sources sources;
+        NativeNetease(Sources s) { sources = s; }
+        List<Track> search(String q) throws IOException { return sources.search(NE, q); }
+    }
+    static final class NativeMusicMix {
+        static List<NativeNetease.Track> load(String id, Sources s, NativeNetease library) throws IOException {
+            return s.search(id, "<mix>");
+        }
+    }
+    static final class Prefs {
+        String last = "";
+        String getString(String key, String fallback) { return key.equals("voiceLast") ? last : fallback; }
+    }
+    static final class Host {
+        int prompts;
+        void log(String message) {}
+        String command(int port, String what, int timeout) { prompts++; return "OK"; }
+    }
+    static final class Context { File getFilesDir() { return new File("."); } }
+    final class Sources {
+        final List<String> order = new ArrayList<>();
+        final Map<String, List<NativeNetease.Track>> index = new HashMap<>(), remote = new HashMap<>();
+        final List<String> reads = new ArrayList<>(), fetches = new ArrayList<>();
+        String broken, cancelOnSearch;
+        List<JSONObject> ordered(boolean localOnly) {
+            List<JSONObject> result = new ArrayList<>();
+            for (String id : order)
+                if (!localOnly || LOCAL.equals(id)) result.add(new JSONObject(id, result.size()));
+            return result;
+        }
+        List<NativeNetease.Track> list(String id) {
+            reads.add(id);
+            return new ArrayList<>(index.getOrDefault(id, Collections.emptyList()));
+        }
+        boolean available(NativeNetease.Track track) { return order.contains(track.source); }
+        List<NativeNetease.Track> search(String id, String q) throws IOException {
+            reads.add(id);
+            fetches.add(id + "/" + q);
+            if (id.equals(cancelOnSearch)) generation.incrementAndGet();
+            if (id.equals(broken)) throw new IOException("fake failure");
+            return new ArrayList<>(remote.getOrDefault(id, Collections.emptyList()));
+        }
+        List<NativeNetease.Track> nasSearch(String q) throws IOException { return search(NAS, q); }
+        List<NativeNetease.Track> qqSearch(String q) throws IOException { return search(QQ, q); }
+        List<NativeNetease.Track> kugouSearch(String q) throws IOException { return search(KG, q); }
+    }
+
+    final AtomicInteger generation = new AtomicInteger(1);
+    final Sources sources = new Sources();
+    final NativeNetease library = new NativeNetease(sources);
+    final Prefs prefs = new Prefs();
+    final Host host = new Host();
+    final Context context = new Context();
+    final List<NativeNetease.Track> playlist = new ArrayList<>();
+    boolean closed, voiceSelection;
+    String title = "", voiceNote = "", state = "loading";
+    NativeNetease.Track selectedTrack;
+    long positionMs, durationMs;
+    Thread worker = Thread.currentThread();
+
+    /*CANCEL*/
+    /*SELECTION*/
+
+    final List<String> attempts = new ArrayList<>();
+    final Set<String> failed = new HashSet<>();
+    boolean cancelOnRun;
+    long failurePosition, successPosition = 3250;
+    boolean runTrack(NativeNetease.Track t, int ticket, long seekMs, boolean fromPlan) {
+        check(!cancelled(ticket) && fromPlan && seekMs == 0 && selectedTrack == t, "bad attempt");
+        attempts.add(t.id);
+        if (cancelOnRun) generation.incrementAndGet();
+        boolean completed = !cancelOnRun && !failed.contains(t.id);
+        positionMs = completed ? successPosition : failurePosition;
+        if (completed) state = "idle";
+        /*VERDICT*/
+    }
+
+    Voice286(String... ids) { sources.order.addAll(Arrays.asList(ids)); }
+    static NativeNetease.Track track(String id, String title) { return new NativeNetease.Track(id, title); }
+    static void add(Map<String, List<NativeNetease.Track>> data, String id, String... titles) {
+        for (String name : titles) data.computeIfAbsent(id, k -> new ArrayList<>()).add(track(id, name));
+    }
+    void indexed(String id, String... titles) { add(sources.index, id, titles); }
+    void online(String id, String... titles) { add(sources.remote, id, titles); }
+    void request(String text, String expectedQuery) throws Exception {
+        NativeBrain.Answer answer = new NativeBrain().musicAnswer(text);
+        check(answer != null && expectedQuery.equals(answer.query) && answer.action == null, "parser: " + text);
+        chooseVoice(answer, 1);
+    }
+    void played(String... ids) {
+        check(attempts.equals(Arrays.asList(ids)), "expected attempts " + Arrays.toString(ids));
+        check(host.prompts == 0 && positionMs >= 3000 && !"error".equals(state), "unexpected playback error");
+    }
+    void rejected() {
+        check(host.prompts == 1 && "error".equals(state), "missing single error prompt");
+        check(!voiceSelection && selectedTrack == null && worker == null && positionMs == 0,
+                "track remained selected after total failure");
+    }
+    void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message + " / reads=" + sources.reads + " / search=" +
+                sources.fetches + " / attempts=" + attempts + " / prompts=" + host.prompts + " / state=" + state);
+    }
+    interface Test { void run() throws Exception; }
+    static int tests, failures;
+    static void test(String name, Test body) {
+        tests++;
+        try { body.run(); System.out.println("PASS " + name); }
+        catch (Exception | AssertionError e) { failures++; System.err.println("FAIL " + name + " " + e); }
+    }
+
+    static void restricted(String text, String id) {
+        test(text + " 不串源", () -> {
+            Voice286 v = new Voice286(KG, NE, QQ, NAS, LOCAL);
+            for (String other : v.sources.order) {
+                if (other.equals(id)) continue;
+                v.indexed(other, NAME);
+                v.online(other, NAME);
+                v.playlist.add(track(other, NAME));
+            }
+            v.request(text, "");
+            v.check(v.attempts.isEmpty() && !v.sources.reads.isEmpty() && v.sources.reads.stream().allMatch(id::equals),
+                    "read or played an unintended source");
+            v.rejected();
+        });
+    }
+
+    public static void main(String[] args) throws Exception {
+        Files.write(Paths.get(FAKE_FILE), new byte[]{1}); // Only isFile() and length() are used.
+        test("唤醒词和标点，播放歌曲", () -> {
+            Voice286 v = new Voice286(LOCAL, KG);
+            v.indexed(LOCAL, NAME);
+            v.online(KG, OTHER);
+            v.request("叮咚叮咚，请帮我播放歌曲。", "");
+            v.played(track(LOCAL, NAME).id);
+            v.check(v.sources.fetches.isEmpty(), "unused source searched");
+        });
+        test("空索引使用在线候选", () -> {
+            Voice286 v = new Voice286(NE);
+            v.online(NE, NAME);
+            v.request("播放歌曲", "");
+            v.played(track(NE, NAME).id);
+        });
+        test("空索引且无候选只提示一次", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.request("播放音乐", "");
+            v.check(v.attempts.isEmpty(), "unexpected track");
+            v.rejected();
+        });
+        test("酷狗搜索异常继续网易云", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.sources.broken = KG;
+            v.online(NE, NAME);
+            v.request("随便播放一首歌曲", "");
+            v.played(track(NE, NAME).id);
+            v.check(v.sources.fetches.get(0).startsWith(KG + "/"), "priority skipped");
+        });
+        for (long ms : new long[]{0, 600, 2999}) {
+            test("酷狗在 " + ms + "ms 失败继续网易云", () -> {
+                Voice286 v = new Voice286(KG, NE);
+                v.online(KG, NAME);
+                v.online(NE, OTHER);
+                v.failed.add(track(KG, NAME).id);
+                v.failurePosition = ms;
+                v.request("播放歌曲", "");
+                v.played(track(KG, NAME).id, track(NE, OTHER).id);
+            });
+        }
+        test("酷狗已播放 3000ms 不再切换", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.failed.add(track(KG, NAME).id);
+            v.failurePosition = 3000;
+            v.request("播放歌曲", "");
+            v.check(v.attempts.equals(Collections.singletonList(track(KG, NAME).id)) &&
+                    v.host.prompts == 0 && !v.sources.reads.contains(NE), "unexpected switch at 3000ms");
+        });
+        test("短于三秒但完整结束不切换", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.successPosition = 850;
+            v.request("播放歌曲", "");
+            v.check(v.attempts.equals(Collections.singletonList(track(KG, NAME).id)) &&
+                    v.host.prompts == 0 && !v.sources.reads.contains(NE), "completed but retried");
+        });
+        test("首个源成功即停止", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.request("来一首歌", "");
+            v.played(track(KG, NAME).id);
+            v.check(!v.sources.reads.contains(NE), "searched next source unnecessarily");
+        });
+        test("在线候选异常时仍可使用同源索引", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.sources.broken = KG;
+            v.indexed(KG, NAME);
+            v.online(NE, OTHER);
+            v.request("播放歌曲", "");
+            v.played(track(KG, NAME).id);
+        });
+        test("列表中其他来源不能抢先，原顺序不变", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.playlist.add(track(NE, OTHER));
+            v.playlist.add(track(KG, NAME));
+            v.playlist.add(track(KG, OTHER));
+            v.prefs.last = track(KG, OTHER).id;
+            List<NativeNetease.Track> initial = new ArrayList<>(v.playlist);
+            v.request("播放歌曲", "");
+            v.played(track(KG, NAME).id);
+            v.check(v.playlist.equals(initial) && v.sources.fetches.isEmpty(), "queue modified or ignored");
+        });
+        test("先依次尝试各源再重试第一来源的第二首", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME, OTHER);
+            v.prefs.last = track(KG, OTHER).id;
+            v.online(NE, NAME);
+            v.failed.add(track(KG, NAME).id);
+            v.failed.add(track(NE, NAME).id);
+            v.request("播放歌曲", "");
+            v.played(track(KG, NAME).id, track(NE, NAME).id, track(KG, OTHER).id);
+        });
+        test("同一候选出现两次不重试", () -> {
+            Voice286 v = new Voice286(KG);
+            v.online(KG, NAME);
+            v.indexed(KG, NAME);
+            v.failed.add(track(KG, NAME).id);
+            v.failurePosition = 600;
+            v.request("播放歌曲", "");
+            v.check(v.attempts.equals(Collections.singletonList(track(KG, NAME).id)), "duplicate attempts");
+            v.rejected();
+        });
+        test("显式来源停用也不串源", () -> {
+            Voice286 v = new Voice286(NE);
+            v.online(NE, NAME);
+            v.request("酷狗播放歌曲", "");
+            v.check(v.attempts.isEmpty() && v.sources.reads.isEmpty(), "unwanted fallback");
+            v.rejected();
+        });
+        restricted("用酷狗音乐播放歌曲", KG);
+        restricted("播放酷狗的歌曲", KG);
+        restricted("用网易云音乐播放歌曲", NE);
+        restricted("播放网易云的歌曲", NE);
+        restricted("用QQ音乐播放歌曲", QQ);
+        restricted("播放本地歌曲", LOCAL);
+        restricted("播放NAS的歌曲", NAS);
+        test("显式酷狗开播失败不尝试网易云", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.failed.add(track(KG, NAME).id);
+            v.request("酷狗播放歌曲", "");
+            v.check(v.attempts.equals(Collections.singletonList(track(KG, NAME).id)) &&
+                    !v.sources.reads.contains(NE), "unwanted fallback");
+            v.rejected();
+        });
+        test("选歌前取消", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.generation.incrementAndGet();
+            v.indexed(KG, NAME);
+            v.request("播放歌曲", "");
+            v.check(v.sources.reads.isEmpty() && v.attempts.isEmpty() && v.host.prompts == 0, "stale request");
+        });
+        test("搜索中取消", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.sources.cancelOnSearch = KG;
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.request("播放歌曲", "");
+            v.check(v.generation.get() == 2 && v.attempts.isEmpty() && v.host.prompts == 0 &&
+                    !v.sources.reads.contains(NE), "continued after cancellation");
+        });
+        test("开播中取消", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.cancelOnRun = true;
+            v.online(KG, NAME);
+            v.online(NE, OTHER);
+            v.request("播放歌曲", "");
+            v.check(v.generation.get() == 2 && v.attempts.size() == 1 && v.host.prompts == 0 &&
+                    !v.sources.reads.contains(NE), "continued after cancellation");
+        });
+        test("指定歌名，跳过近似标题和无关结果", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.indexed(KG, OTHER);
+            v.online(KG, NAME + "扩展");
+            v.online(NE, OTHER, NAME);
+            v.request("播放《" + NAME + "》", NAME);
+            v.played(track(NE, NAME).id);
+            v.check(v.sources.fetches.equals(Arrays.asList(KG + "/" + NAME, NE + "/" + NAME)), "wrong search");
+        });
+        test("指定歌手和歌名，匹配本地索引", () -> {
+            Voice286 v = new Voice286(LOCAL, NE);
+            v.indexed(LOCAL, OTHER, NAME);
+            v.request("播放" + ARTIST + "的" + NAME, ARTIST + "的" + NAME);
+            v.played(track(LOCAL, NAME).id);
+        });
+        test("无匹配歌名时不播放其他曲目", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, OTHER);
+            v.indexed(NE, OTHER);
+            v.playlist.add(track(NE, OTHER));
+            v.request("播放" + NAME, NAME);
+            v.check(v.attempts.isEmpty(), "wrong title");
+            v.rejected();
+        });
+        test("指定网易云和歌名", () -> {
+            Voice286 v = new Voice286(KG, NE);
+            v.online(KG, NAME);
+            v.online(NE, NAME);
+            v.request("用网易云音乐播放" + NAME, NAME);
+            v.played(track(NE, NAME).id);
+            v.check(!v.sources.reads.contains(KG), "wrong provider");
+        });
+        test("口语化播放请求无需指定歌名", () -> {
+            for (String text : Arrays.asList("帮我播放几首歌曲", "播放歌曲给我听听", "随便放点音乐吧")) {
+                Voice286 v = new Voice286(NE);
+                v.online(NE, NAME);
+                v.request(text, "");
+                v.played(track(NE, NAME).id);
+            }
+        });
+        test("继续播放和暂停仍是控制指令", () -> {
+            NativeBrain b = new NativeBrain();
+            if (!"RESUME".equals(b.musicAnswer("继续播放").action) ||
+                    !"PAUSE".equals(b.musicAnswer("暂停播放").action)) throw new AssertionError("action");
+        });
+        System.out.println((tests - failures) + "/" + tests + " passed");
+        if (failures != 0) System.exit(1);
+    }
+}
