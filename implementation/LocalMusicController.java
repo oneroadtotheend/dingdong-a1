@@ -155,6 +155,31 @@ public final class LocalMusicController {
    (name.startsWith(q+"(")||name.startsWith(q+"（")||
    q.equals(artist+"的"+name)||q.equals(artist+name)));
  }
+ private static boolean matchesArtist(NativeNetease.Track t,String query){
+  if(t.artist==null||query.isEmpty())return false;
+  String wanted=query.replace(" ","").replace("　","");
+  if(wanted.isEmpty())return false;
+  String credited=t.artist.replace(" ","").replace("　","");
+  if(credited.equalsIgnoreCase(wanted))return true;
+  for(String name:credited.split("[、，,;；&＆/／|]+"))
+   if(name.equalsIgnoreCase(wanted))return true;
+  return false;
+ }
+ private List<NativeNetease.Track> artistOptions(String id,String query,int ticket)throws Exception{
+  // The same singer may be present in both the search result and the index.
+  LinkedHashMap<String,NativeNetease.Track> found=new LinkedHashMap<String,NativeNetease.Track>();
+  for(NativeNetease.Track t:sources.list(id))if(matchesArtist(t,query))found.put(t.id,t);
+  if(searchable(id)&&!cancelled(ticket)){
+   try{
+    for(NativeNetease.Track t:searchProvider(id,query))if(matchesArtist(t,query))found.put(t.id,t);
+   }catch(Exception ex){if(found.isEmpty())throw ex;}
+  }
+  List<NativeNetease.Track> result=new ArrayList<NativeNetease.Track>(found.values());
+  Collections.shuffle(result);
+  avoidLast(result);
+  host.log("语音选歌 "+id+" 歌手匹配="+result.size());
+  return result;
+ }
  private static boolean searchable(String id){
   return id.equals("netease")||id.equals(NativeNas.ID)||id.equals(NativeQqMusic.ID)||id.equals(NativeKugou.ID);
  }
@@ -204,11 +229,14 @@ public final class LocalMusicController {
    if(rows.size()<2)rows.addAll(indexed);
    Collections.shuffle(rows);
   }else rows.addAll(indexed);
+  avoidLast(rows);
+  return rows;
+ }
+ private void avoidLast(List<NativeNetease.Track> rows){
   String last=prefs.getString("voiceLast","");
   for(int i=0;i<rows.size();i++)if(rows.get(i).id.equals(last)){
    Collections.rotate(rows,-i-1);break;
   }
-  return rows;
  }
  private boolean tryVoiceTrack(NativeNetease.Track t,int ticket,boolean retry){
   synchronized(this){
@@ -235,9 +263,9 @@ public final class LocalMusicController {
     if(answer.neteaseOnly&&!"netease".equals(id))continue;
     if(answer.kugouOnly&&!id.equals(NativeKugou.ID))continue;
     if(answer.qqOnly&&!id.equals(NativeQqMusic.ID)&&!"qqmusic".equals(def.optString("type")))continue;
-    host.log("语音选歌 "+(any?"随机 ":"指定曲目 ")+id+" 优先级="+def.optInt("priority"));
+    host.log("语音选歌 "+(any?"随机 ":answer.artistOnly?"指定歌手 ":"指定曲目 ")+id+" 优先级="+def.optInt("priority"));
     try{
-     List<NativeNetease.Track> rows=voiceOptions(id,query,ticket,knownTitle);
+     List<NativeNetease.Track> rows=answer.artistOnly?artistOptions(id,query,ticket):voiceOptions(id,query,ticket,knownTitle);
      NativeNetease.Track first=null;
      for(NativeNetease.Track t:rows){
       if(cancelled(ticket))return;
@@ -247,7 +275,7 @@ public final class LocalMusicController {
       else if(!first.id.equals(t.id)){retry.add(t);break;}
      }
      if(first==null){host.log("语音选歌 "+id+" 无匹配候选，跳过");continue;}
-     if(!any && knownTitle.isEmpty() && !first.artist.equalsIgnoreCase(query))knownTitle=first.title;
+     if(!any && !answer.artistOnly && knownTitle.isEmpty() && !first.artist.equalsIgnoreCase(query))knownTitle=first.title;
      if(tryVoiceTrack(first,ticket,false))return;
     }catch(Exception e){
      if(cancelled(ticket))return;

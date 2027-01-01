@@ -1,4 +1,4 @@
-# 【叮咚 A1 复活记】小智语音、播放中唤醒与音乐源自动切换｜2.8.8 安装与使用指南
+# 【叮咚 A1 复活记】小智语音、播放中唤醒与音乐源自动切换｜2.8.9 安装与使用指南
 
 这台叮咚 A1 折腾到现在，我最满意的一次测试，是换了部手机，用酷狗往音箱上投歌。音量开得挺大，喊了一声“叮咚叮咚”，音乐停下来，音箱回了一句“我在”。
 
@@ -6,7 +6,7 @@
 
 **为什么选小智？** 早期我在 A1 上试过 [xiaozhi-speaker](https://github.com/John-L-CN/xiaozhi-speaker)，后来参考 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 的设备交互和 [WebSocket 协议](https://github.com/78/xiaozhi-esp32/blob/main/docs/websocket.md)，在 Android APK 里接入了小智云端语音。A1 继续用自己的麦克风、喇叭和原厂唤醒，无需烧录 ESP32 固件。带着它换个地方，只要能连上小智，家里电脑上的识别和合成服务就可以关掉。
 
-**先说适用范围。** 我这台是 Android 4.4.2 的叮咚 A1，保留原系统，另外做了音频、按键、配网和开机服务。现在跑的是 2.8.8。这篇分享实测结果、安装前检查和同方案升级方法。附件有图文指南和只读检查工具，**不含 APK、固件或原厂机一键刷机包**。手里是原厂机的朋友请先看第三节。
+**先说适用范围。** 我这台是 Android 4.4.2 的叮咚 A1，保留原系统，另外做了音频、按键、配网和开机服务。现在跑的是 2.8.9。这篇分享实测结果、安装前检查和同方案升级方法。附件有图文指南和只读检查工具，**不含 APK、固件或原厂机一键刷机包**。手里是原厂机的朋友请先看第三节。
 
 附件里的 a1_check.py 是可选的只读检查工具。电脑有 Python 3.8 及以上版本、adb 能识别音箱时，在解压目录运行 `python3 a1_check.py`，Windows 可以用 `py -3 a1_check.py`。它不会自动安装或写入音箱。
 
@@ -46,23 +46,25 @@ adb shell ls -l /system/etc/a1-wifi-setup-net.sh
 
 先备份旧安装包、私有设置、闹钟与曲库，确认可以恢复。在管理页点“停止”并结束手机投送，只暂停可能占着播放通道。全程接好原装电源。
 
+以下命令用 `a1-289.apk` 表示按[构建指南](BUILD.md)准备好的签名包。
+
 只有旧版路径在 `/mnt/asec/` 下、已核实升级包来源和签名一致、空间足够且临时路径未占用时，才可按样机的外置方式升级。
 
 ```text
 adb shell busybox df -k /data/local/tmp /mnt/sdcard
-adb push dingdong-wake-v2.8.8.apk /data/local/tmp/a1-288.apk
-adb shell busybox sha256sum /data/local/tmp/a1-288.apk
+adb push a1-289.apk /data/local/tmp/a1-289.apk
+adb shell busybox sha256sum /data/local/tmp/a1-289.apk
 ```
 
 上传的 APK 与电脑端原包、可信发布方提供的 SHA-256 一致后继续。
 
 ```text
-adb shell pm install -r -s /data/local/tmp/a1-288.apk
+adb shell pm install -r -s /data/local/tmp/a1-289.apk
 adb shell pm path com.dingdong.wake
 adb shell dumpsys package com.dingdong.wake
 ```
 
-确认 `Success`、`versionName=2.8.8` 和 `versionCode=57`，再用 `adb shell rm /data/local/tmp/a1-288.apk` 删除本次上传的临时包。重启后检查管理页、曲库、闹钟和小智绑定。样机通过 Wi-Fi 从 2.8.6 升到 2.8.7，配置保留。遇到签名不符、降级限制或空间不足，保留旧版和数据，不要先卸载。
+确认 `Success`、`versionName=2.8.9` 和 `versionCode=58`，再用 `adb shell rm /data/local/tmp/a1-289.apk` 删除本次上传的临时包。重启后检查管理页、曲库、闹钟和小智绑定。样机通过 Wi-Fi 从 2.8.6 升到 2.8.7，配置保留。遇到签名不符、降级限制或空间不足，保留旧版和数据，不要先卸载。
 
 ## 四、装好以后，建议按这个顺序试
 
@@ -82,6 +84,8 @@ adb shell dumpsys package com.dingdong.wake
 ### 语音怎样按顺序点歌
 
 在“音乐源” → “语音点歌优先级”里点“上移”“下移”，排好后点“保存顺序”。数值越小越优先。我排的是 **酷狗 → 网易云 → NAS → 音箱本地**。网页的选源框和“换一批”只影响网页选歌，换好的歌单就在播放器下方。封面与歌词看音源是否提供。
+
+**2.8.9 支持按歌手点歌。** 说“播放孙燕姿的歌”，音箱会查找孙燕姿演唱的曲目，包括有她署名的合唱，再随机选一首。有多首可选时会尽量避开上一首。说“用酷狗音乐播放孙燕姿的歌”只查酷狗。
 
 说“播放周杰伦的《简单爱》”时，音箱依次尝试已启用的源。未命中或者起播失败，静默尝试下一项。NAS 整句没匹配时，按歌名补搜并核对歌手。全部失败才语音提示一次。说“用酷狗音乐播放……”时只查酷狗。手机投送不经过这个顺序。
 

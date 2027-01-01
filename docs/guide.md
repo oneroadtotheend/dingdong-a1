@@ -1,4 +1,4 @@
-# 【叮咚 A1 复活全记录】从 FEL 开 ADB 到小智云端语音与多音乐源点歌｜2.8.8
+# 【叮咚 A1 复活全记录】从 FEL 开 ADB 到小智云端语音与多音乐源点歌｜2.8.9
 
 12 月 19 日凌晨一点多，我对着桌上的叮咚 A1 问了一句“现在几点了？”
 
@@ -162,7 +162,7 @@ adb logcat -d | grep -E "PACKAGE_ADDED|uninstall pkg|cannot locate symbol"
 
 `libxiaozhi_core.so` 找不到 `dl_iterate_phdr` 和 `getrandom`。早期试验加了 `libxzscompat.so` 做兼容，保留旧加载器要用的 SYSV DT_HASH，编译时用 `--hash-style=both`。最后把库一起装回 APK、对齐并重新签名。只替换设备解包目录里的库，重启后改动会丢。
 
-这段用于解释早期故障。现在的 2.8.8 已经换了应用和管理页面，使用新版时可以跳过旧 APK。已有应用的机器不要为解决签名冲突而先卸载。
+这段用于解释早期故障。现在的 2.8.9 已经换了应用和管理页面，使用新版时可以跳过旧 APK。已有应用的机器不要为解决签名冲突而先卸载。
 
 ## 06　录音有电平，可它听见我了吗？
 
@@ -196,7 +196,7 @@ adb logcat -d | grep -E "PACKAGE_ADDED|uninstall pkg|cannot locate symbol"
 - **早期 1.12.10**　xiaozhi-speaker 负责对话和网页。那时 8080 能打开，只能说明旧应用已经工作。
 - **2.0　独立唤醒**　我把 sherpa-onnx 离线唤醒单独做成 com.dingdong.wake。当时它听到关键词后，仍要通知本机 8080 上的旧应用开始对话。
 - **2.5 至 2.6**　中间用 Linux 做过音乐播放、按键、语音和投送服务。后来把播放器、队列、按键和 DLNA 搬回音箱，又加上长按配网、网页管理和多音乐源。
-- **2.8.8　当前版本**　管理页在音箱的 17881 端口，应用自己接小智。保留 Android 与原厂声卡驱动。接入小智时参考了 [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)，无需给 A1 烧录 ESP32 固件。
+- **2.8.9　当前版本**　管理页在音箱的 17881 端口，应用自己接小智。保留 Android 与原厂声卡驱动。接入小智时参考了 [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)，无需给 A1 烧录 ESP32 固件。
 
 第一版语音点歌还借过 Linux 上的 xz-music-bridge，把小智的搜索和取址请求转给自建网易云接口。后来参考斐讯 R1 的自建语音网关方案，逐步把控制和播放逻辑收回音箱，省去这层转接。
 
@@ -222,7 +222,7 @@ adb logcat -d | grep -E "PACKAGE_ADDED|uninstall pkg|cannot locate symbol"
 
 ### 手机明明选中了音箱，怎么只有音量能调？
 
-网易云能播时，另一部手机的酷狗却失败。日志显示提交播放地址时就被拒绝了，还没到解码那一步。2.7.5 扩展到符合规则的公网直链，对每一次跳转重新核对地址。之后我用手机酷狗投送，终于听到了声音。2.8.8 沿用了这版接收逻辑。
+网易云能播时，另一部手机的酷狗却失败。日志显示提交播放地址时就被拒绝了，还没到解码那一步。2.7.5 扩展到符合规则的公网直链，对每一次跳转重新核对地址。之后我用手机酷狗投送，终于听到了声音。2.8.9 沿用了这版接收逻辑。
 
 老系统访问部分公网 HTTPS 链接时也遇到过握手失败。手机发现音箱、控制音量、提交播放地址和音箱实际出声，要分开验证。
 
@@ -234,7 +234,7 @@ DLNA 用约 8 秒的内存缓冲。我用一段 24 位、96 kHz 的静音 FLAC �
 
 ## 09　装新版前，先核对这五项条件
 
-下文讲的是 com.dingdong.wake 2.8.8。同名音箱可能使用不同固件。只装上层应用，无法补齐录音、放音、按键和开机服务。
+下文讲的是 com.dingdong.wake 2.8.9。同名音箱可能使用不同固件。只装上层应用，无法补齐录音、放音、按键和开机服务。
 
 ### 01　供电和调试连接
 
@@ -271,7 +271,9 @@ adb -s 192.168.1.50:5555 shell pm path com.dingdong.wake
 
 ## 10　已有同方案环境，怎样升级
 
-**先分清首次安装和升级。** 第 09 节的服务已配齐且从未装过这个应用，按配套方案首次安装，示例为 `adb install dingdong-wake-v2.8.8.apk`。完成本机初始化后再启动应用。原厂机尚未适配时，先不要执行。以下覆盖升级步骤只适用于旧版装在外置容器的机器。
+文中的 `a1-289.apk` 是示例文件名。请按[构建指南](BUILD.md)准备好签名包，再把它改名或替换命令中的文件名。
+
+**先分清首次安装和升级。** 第 09 节的服务已配齐且从未装过这个应用，按配套方案首次安装，示例为 `adb install a1-289.apk`。完成本机初始化后再启动应用。原厂机尚未适配时，先不要执行。以下覆盖升级步骤只适用于旧版装在外置容器的机器。
 
 这台 A1 的 p8 数据区仅 256 MB，p7 系统区约 768 MB，p1 媒体区有 2 GB 多。应用迁到外置容器后，安装时仍需给 data 留出空间。
 
@@ -292,23 +294,23 @@ adb shell cat /proc/asound/card1/pcm0p/sub0/status
 
 核对包名 `com.dingdong.wake`。在安装了 Android SDK Build-Tools 的电脑上，可分别对旧包和新包运行 `apksigner verify --print-certs 文件名.apk`，核对签名证书摘要。原 APK 的文件摘要和新版通常不同。用可信来源提供的对应版本 SHA-256 验证升级包，论坛附件的清单只用于核对附件内容。
 
-进入 APK 所在目录。下方第一条为 Linux 命令，macOS 可用 `shasum -a 256 dingdong-wake-v2.8.8.apk`。先确认临时文件名未占用，推送后核对音箱上的摘要和电脑端一致，再安装。
+进入 APK 所在目录。下方第一条为 Linux 命令，macOS 可用 `shasum -a 256 a1-289.apk`。先确认临时文件名未占用，推送后核对音箱上的摘要和电脑端一致，再安装。
 
 ```text
-sha256sum dingdong-wake-v2.8.8.apk
-adb push dingdong-wake-v2.8.8.apk /data/local/tmp/a1-288.apk
-adb shell busybox sha256sum /data/local/tmp/a1-288.apk
+sha256sum a1-289.apk
+adb push a1-289.apk /data/local/tmp/a1-289.apk
+adb shell busybox sha256sum /data/local/tmp/a1-289.apk
 ```
 
 ```text
-adb shell pm install -r -s /data/local/tmp/a1-288.apk
+adb shell pm install -r -s /data/local/tmp/a1-289.apk
 adb shell dumpsys package com.dingdong.wake
 ```
 
-看到 `Success` 后检查 `versionName=2.8.8` 和 `versionCode=57`，核对安装路径和管理页状态。应用未启动时可执行 `adb shell am start -n com.dingdong.wake/.MainActivity`。确认安装成功，只清理这次上传的临时包。
+看到 `Success` 后检查 `versionName=2.8.9` 和 `versionCode=58`，核对安装路径和管理页状态。应用未启动时可执行 `adb shell am start -n com.dingdong.wake/.MainActivity`。确认安装成功，只清理这次上传的临时包。
 
 ```text
-adb shell rm /data/local/tmp/a1-288.apk
+adb shell rm /data/local/tmp/a1-289.apk
 ```
 
 样机从 2.8.6 通过 Wi-Fi 升到 2.8.7，登录、音乐源顺序、闹钟和音色配置均保留。建议完成后重启检查应用自启和播放。旧网络可用时，无需重新配网或绑定小智。
@@ -461,6 +463,10 @@ adb shell rm /data/local/tmp/a1-288.apk
 进“音乐源” → “语音点歌优先级”，用“上移”“下移”调整，点“保存顺序”。再点“重新读取配置”核对。保存后从上到下按 10、20、30……编号，数值越小越先尝试。只想改顺序无需重新登录。
 
 我设成 **酷狗 → 网易云 → NAS → 音箱本地**。说“播放周杰伦的《简单爱》”时，已停用的源会跳过。找不到匹配的歌、接口异常或起播失败时，音箱会静默继续尝试。所有候选都失败后才提示一次。说“用酷狗音乐播放……”会限定在酷狗。已经稳定播放后遇到中断，不能保证自动换源续播。
+
+**说“播放孙燕姿的歌”为什么会失败？** 旧版语音识别已经听对了，选歌时却拿“孙燕姿的歌”整句去查歌名。2.8.9 会提取“孙燕姿”，按保存的顺序逐个查音乐源。在每个源里，音箱会合并曲库索引与搜索结果，按歌手署名筛选、去重，再随机选一首。合唱中有这位歌手也算匹配。如果歌名中出现她的名字，歌手栏却没有她，音箱会跳过这首歌。
+
+想听指定曲目可以说“播放孙燕姿的《我怀念的》”。只想用一个平台可以说“用酷狗音乐播放孙燕姿的歌”。样机已用网易云、酷狗和 NAS 返回的曲目信息核对筛选结果，尚未对这条新指令做实际试听。
 
 **为什么播放器一闪就说失败？** 那次酷狗命中了歌名，页面先显示加载中的曲目，随后 HTTPS 握手失败。网易云返回的前 10 条没有匹配原唱。NAS 搜“周杰伦的简单爱”返回 0 条，改搜“简单爱”再核对歌手就找到了。现在 NAS 会在整句不匹配时补搜一次，避免用同名翻唱替代指定歌手。
 

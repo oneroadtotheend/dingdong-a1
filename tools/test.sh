@@ -6,6 +6,7 @@ out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 python3 tests/voice_order/run.py
 python3 tests/test_voice_title_287.py
+python3 tests/test_voice_artist_289.py
 python3 tests/test_voice_volume_288.py
 python3 - "$out" <<'PY'
 import sys,struct

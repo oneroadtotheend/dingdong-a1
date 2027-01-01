@@ -1,0 +1,140 @@
+// Production code replaces the named blocks. No network I/O or real audio.
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.*;
+
+public class VoiceArtist289 {
+    static final String NE = "netease", KG = "kugou-online", NAS = "nas-library";
+    static final String SINGER = "孙燕姿", SONG = "我怀念的";
+    static final class NativeBrain {
+        /*ANSWER*/
+        /*PARSER*/
+    }
+    static final class NativeNas { static final String ID = NAS; }
+    static final class NativeQqMusic { static final String ID = "qq-online"; }
+    static final class NativeKugou { static final String ID = KG; }
+    static final class NativeSettings {
+        static final class Invalid extends Exception {
+            Invalid(int code, String message) { super(message); }
+        }
+    }
+    static final class JSONObject {
+        final String id;
+        JSONObject(String id) { this.id = id; }
+        String getString(String key) { return id; }
+        String optString(String key) { return id; }
+        int optInt(String key) { return 10; }
+    }
+    static final class NativeNetease {
+        static final class Track {
+            final String source, title, artist, id, local = "";
+            Track(String source, String title, String artist) {
+                this.source = source;
+                this.title = title;
+                this.artist = artist;
+                id = source + "/" + title + "/" + artist;
+            }
+        }
+        final VoiceArtist289 owner;
+        NativeNetease(VoiceArtist289 owner) { this.owner = owner; }
+        List<Track> search(String q) { return owner.catalog(NE, q); }
+    }
+    static final class NativeMusicMix {
+        static List<NativeNetease.Track> load(String id, Sources s, NativeNetease lib) {
+            throw new AssertionError("artist request must not call generic mix");
+        }
+    }
+    static final class Prefs { String getString(String key, String fallback) { return fallback; } }
+    static final class Context { File getFilesDir() { return new File("."); } }
+    final class Host {
+        void log(String message) {}
+        String command(int port, String command, int timeout) {
+            events.add("prompt");
+            return "OK";
+        }
+    }
+    final class Sources {
+        List<JSONObject> ordered(boolean localOnly) {
+            return Arrays.asList(new JSONObject(NE), new JSONObject(KG), new JSONObject(NAS));
+        }
+        List<NativeNetease.Track> list(String id) { return Collections.emptyList(); }
+        boolean available(NativeNetease.Track t) { return true; }
+        List<NativeNetease.Track> nasSearch(String q) { return catalog(NAS, q); }
+        List<NativeNetease.Track> kugouSearch(String q) { return catalog(KG, q); }
+        List<NativeNetease.Track> qqSearch(String q) { throw new AssertionError("unconfigured QQ"); }
+    }
+    final AtomicInteger generation = new AtomicInteger(1);
+    final Sources sources = new Sources();
+    final NativeNetease library = new NativeNetease(this);
+    final Host host = new Host();
+    final Context context = new Context();
+    final Prefs prefs = new Prefs();
+    final List<NativeNetease.Track> playlist = new ArrayList<>();
+    boolean closed, voiceSelection;
+    String title = "", voiceNote = "", state = "loading";
+    NativeNetease.Track selectedTrack;
+    long positionMs, durationMs;
+    Thread worker = Thread.currentThread();
+
+    /*CANCEL*/
+    /*SELECTION*/
+
+    final List<String> events = new ArrayList<>();
+    final String scenario;
+    final String query;
+    VoiceArtist289(String scenario) {
+        this.scenario = scenario;
+        query = scenario.equals("title") ? SINGER + "的" + SONG : SINGER;
+    }
+
+    List<NativeNetease.Track> catalog(String source, String q) {
+        if (!query.equals(q)) throw new AssertionError("wrong metadata query " + source + "/" + q);
+        events.add("search " + source);
+        if (scenario.equals("cancel")) generation.incrementAndGet();
+        List<NativeNetease.Track> rows = new ArrayList<>();
+        // A title that equals the singer's name, a partial artist, and a cover must not match.
+        rows.add(new NativeNetease.Track(source, SINGER, "甲"));
+        rows.add(new NativeNetease.Track(source, SONG, SINGER + "模仿者"));
+        rows.add(new NativeNetease.Track(source, SONG, "乙"));
+        if (scenario.equals("no-match") || scenario.equals("kugou-missing") && source.equals(KG)
+                || scenario.equals("next") && source.equals(NE)
+                || scenario.equals("nas") && !source.equals(NAS)) return rows;
+        if (scenario.equals("title")) rows.add(new NativeNetease.Track(source, "样本甲", SINGER));
+        String singer = scenario.equals("joint") ? "甲、" + SINGER : SINGER;
+        rows.add(new NativeNetease.Track(source, SONG, singer));
+        return rows;
+    }
+
+    boolean runTrack(NativeNetease.Track track, int ticket, long seekMs, boolean fromPlan) {
+        if (!SONG.equals(track.title) || !track.artist.equals(scenario.equals("joint") ? "甲、" + SINGER : SINGER))
+            throw new AssertionError("wrong song or artist " + track.id);
+        events.add("play " + track.source);
+        return !scenario.equals("failed") || !track.source.equals(NE);
+    }
+
+    void expect(String... expected) {
+        if (!events.equals(Arrays.asList(expected))) {
+            throw new AssertionError("expected " + Arrays.toString(expected) + ", got " + events);
+        }
+    }
+
+    void run(String speech) throws Exception {
+        NativeBrain.Answer answer = new NativeBrain().musicAnswer(speech);
+        if (answer == null || !query.equals(answer.query) || answer.artistOnly == scenario.equals("title"))
+            throw new AssertionError("wrong intent for " + speech + ": " + (answer == null ? "null" : answer.query));
+        chooseVoice(answer, generation.get());
+        switch (scenario) {
+            case "next": expect("search " + NE, "search " + KG, "play " + KG); break;
+            case "failed": expect("search " + NE, "play " + NE, "search " + KG, "play " + KG); break;
+            case "nas": expect("search " + NE, "search " + KG, "search " + NAS, "play " + NAS); break;
+            case "kugou": expect("search " + KG, "play " + KG); break;
+            case "kugou-missing": expect("search " + KG, "prompt"); break;
+            case "no-match": expect("search " + NE, "search " + KG, "search " + NAS, "prompt"); break;
+            case "cancel": expect("search " + NE); break;
+            default: expect("search " + NE, "play " + NE);
+        }
+    }
+
+    public static void main(String[] args) throws Exception { new VoiceArtist289(args[0]).run(args[1]); }
+}

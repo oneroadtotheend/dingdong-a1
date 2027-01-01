@@ -1,7 +1,7 @@
 package com.dingdong.wake;
 import android.content.Context;import org.json.*;import java.io.*;import java.net.*;import java.util.*;import java.util.regex.*;
 public final class NativeBrain {
- public static final class Answer {public String text,route;public String query;public boolean localOnly,qqOnly,kugouOnly,nasOnly,neteaseOnly;public String action;Answer(String text,String route){this.text=text;this.route=route;}}
+ public static final class Answer {public String text,route;public String query;public boolean artistOnly,localOnly,qqOnly,kugouOnly,nasOnly,neteaseOnly;public String action;Answer(String text,String route){this.text=text;this.route=route;}}
  private final Context context;private final JSONObject config;private final LocalMusicController music;
  public NativeBrain(Context context,JSONObject config,LocalMusicController music){this.context=context;this.config=config;this.music=music;}
  public String configuredModel(){JSONObject l=config.optJSONObject("llm");return l==null?"":l.optString("model");}
@@ -40,6 +40,11 @@ public final class NativeBrain {
   a.action=up?"VOLUME_UP":"VOLUME_DOWN";
   return a;
  }
+ // Only explicit generic requests have an artist slot. A named song can
+ // contain 的 anywhere, and a title inside 《》 always stays a title.
+ private static final Pattern ARTIST_REQUEST=Pattern.compile(
+   "^(.{1,48}?)的(?:一首|几首|一两首|一些|所有|热门|经典|代表)?(?:歌曲|歌|音乐|作品|曲子|乐曲)"+
+   "(?:给我听听|给我听|听听|来听听|来听|听一下|一下|吧|好吗|可以吗|谢谢|啊|呀|哦|呢)*$");
  public Answer musicAnswer(String recognized)throws Exception {
   String text=normalize(recognized);for(int i=0;i<4;i++){String next=text.replaceFirst("^(你能不能|能不能|可不可以|请你?|麻烦你?|可以|能否|帮我|给我|为我)","");if(next.equals(text))break;text=next;}
   if(text.length()==0)return new Answer("没有听清，请再说一次。","empty");
@@ -67,13 +72,17 @@ public final class NativeBrain {
   plain=text.replaceFirst("(?i)^(?:用|通过|在)?(?:本地)?NAS(?:音乐库)?(?:里|上)?(?:帮我|给我)?","");
   boolean nas=!plain.equals(text);
   if(nas)text=plain;
-  Matcher match=Pattern.compile("^(?:随便|随机)?(?:播放|我想听|我要听|来|听|放)(?:一下|一首|首|个|点|一些)?((?:本地)?(?i:NAS)(?:里|上)?|本地|本机|(?i:QQ音乐)(?:里|上)?|酷狗(?:音乐)?(?:里|上)?|网易云(?:音乐)?(?:里|上)?)?(?:的)?(.{1,100})$").matcher(text);
+  Matcher match=Pattern.compile("^(?:随便|随机)?(?:播放|我想听|我要听|来|听|放)(?:一下|一首|几首|首|个|点|一些)?((?:本地)?(?i:NAS)(?:里|上)?|本地|本机|(?i:QQ音乐)(?:里|上)?|酷狗(?:音乐)?(?:里|上)?|网易云(?:音乐)?(?:里|上)?)?(?:的)?(.{1,100})$").matcher(text);
   if(match.matches()){
    String q=match.group(2).replaceFirst("(吧|好吗|好么)$","");
    boolean any=Arrays.asList("歌","歌曲","音乐","首歌","一首歌","歌听听","音乐听听","歌来听听","歌曲听听","音乐来听听").contains(q);
    if(!any)any=q.matches("(?:随机|随便|几首|一首|点|一下|一段|一些|个)*(?:歌曲|歌|音乐|乐曲)(?:给我听听|给我听|听听|来听听|来听|一下|给我|吧|可以吗|好不好|谢谢|啊|呀|哦|呢)*");
-   if(!nas&&!qq&&!kugou&&!netease&&!any&&(text.startsWith("听")||text.startsWith("来")||text.startsWith("放"))&&!text.startsWith("听一首")&&!text.startsWith("来一首")&&!text.startsWith("放一首")&&!text.startsWith("放首")&&match.group(1)==null)return null;
+   Matcher artist=ARTIST_REQUEST.matcher(q);
+   boolean artistOnly=!any&&recognized.indexOf('《')<0&&artist.matches();
+   if(artistOnly)q=artist.group(1);
+   if(!nas&&!qq&&!kugou&&!netease&&!any&&!artistOnly&&(text.startsWith("听")||text.startsWith("来")||text.startsWith("放"))&&!text.startsWith("听一首")&&!text.startsWith("来一首")&&!text.startsWith("放一首")&&!text.startsWith("放首")&&match.group(1)==null)return null;
    Answer a=new Answer(any?"正在选择歌曲。":"正在查找歌曲。","local-music");
+   a.artistOnly=artistOnly;
    a.query=any?"":q;a.localOnly="本地".equals(match.group(1))||"本机".equals(match.group(1));a.nasOnly=nas||match.group(1)!=null&&match.group(1).toUpperCase(Locale.ROOT).contains("NAS");a.qqOnly=qq||match.group(1)!=null&&match.group(1).toUpperCase(Locale.ROOT).startsWith("QQ");
    a.neteaseOnly=netease||match.group(1)!=null&&match.group(1).startsWith("网易云");
    a.kugouOnly=kugou||match.group(1)!=null&&match.group(1).startsWith("酷狗");

@@ -1,8 +1,8 @@
-# 叮咚 A1 六步上手指南｜2.8.8 安装、配网与音乐源排序
+# 叮咚 A1 六步上手指南｜2.8.9 安装、配网与音乐源排序
 
-全志 R16 · Android 4.4.2 · 叮咚唤醒 2.8.8。用原装电源和 Micro-USB 数据线，电脑用 Ubuntu、adb 和 sunxi-tools。一次只接一台。
+全志 R16 · Android 4.4.2 · 叮咚唤醒 2.8.9。用原装电源和 Micro-USB 数据线，电脑用 Ubuntu、adb 和 sunxi-tools。一次只接一台。
 
-**先确认走哪条路。** 已经装好 2.8.8，直接看第 5、6 步。已有同方案的旧版，跳到第 3、4 步升级，无需再进 FEL。原厂机先正常开机，用装了 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 的电脑运行 `adb devices`。重启后仍显示 `device`，从第 3 步核对配套服务。只有需要适配调试口时才看第 1、2 步。
+**先确认走哪条路。** 已经装好 2.8.9，直接看第 5、6 步。已有同方案的旧版，跳到第 3、4 步升级，无需再进 FEL。原厂机先正常开机，用装了 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 的电脑运行 `adb devices`。重启后仍显示 `device`，从第 3 步核对配套服务。只有需要适配调试口时才看第 1、2 步。
 
 此文记录一台样机。附件有指南、配网卡和 Navidrome 的 `compose.yaml`，不含 APK、引导文件、固件或个人配置。安装包另行取得，样机要求已有音频、按键、网络和自启服务。
 
@@ -56,10 +56,12 @@ adb shell pm path com.dingdong.wake
 
 在管理页点“停止”，结束手机投送。只暂停可能占着音频通道。用原装电源持续供电，先备份旧包、私有配置、闹钟和曲库。进 APK 所在目录，将文件的 SHA-256 与可信发布方提供的值核对。**A、B 只选一种，APK 无需解压。**
 
+下文用 `a1-289.apk` 代指你已签名的安装包。参照[构建指南](BUILD.md)生成后，可将签名包改成这个文件名。
+
 ### A　已配好底层，首次安装应用
 
 ```bash
-adb install dingdong-wake-v2.8.8.apk
+adb install a1-289.apk
 ```
 
 这条命令自动传包并安装。先按配套方案完成本机初始化，再启动应用。
@@ -70,14 +72,14 @@ adb install dingdong-wake-v2.8.8.apk
 
 ```bash
 adb shell busybox df -k /data/local/tmp /mnt/sdcard
-adb push dingdong-wake-v2.8.8.apk /data/local/tmp/a1-288.apk
-adb shell busybox sha256sum /data/local/tmp/a1-288.apk
+adb push a1-289.apk /data/local/tmp/a1-289.apk
+adb shell busybox sha256sum /data/local/tmp/a1-289.apk
 ```
 
 和电脑上原文件的摘要一致后，再覆盖安装。
 
 ```bash
-adb shell pm install -r -s /data/local/tmp/a1-288.apk
+adb shell pm install -r -s /data/local/tmp/a1-289.apk
 ```
 
 ### 两种安装方式都要检查
@@ -88,7 +90,7 @@ adb shell am start -n com.dingdong.wake/.MainActivity
 adb shell dumpsys package com.dingdong.wake | grep version
 ```
 
-确认安装返回 `Success` 且 `versionName=2.8.8`（`versionCode=57`）。若安装后包消失，查原厂 Supervisor 日志。仅 B 方式核验成功后执行 `adb shell rm /data/local/tmp/a1-288.apk`，只删本次上传的临时包。
+确认安装返回 `Success` 且 `versionName=2.8.9`（`versionCode=58`）。若安装后包消失，查原厂 Supervisor 日志。仅 B 方式核验成功后执行 `adb shell rm /data/local/tmp/a1-289.apk`，只删本次上传的临时包。
 
 **最后重启一次。** 检查应用能自动启动，配网后能进入管理页并看到曲库和闹钟。只有页面能打开、配置读不出来时，先核对初始化文件和音频服务。
 
@@ -162,6 +164,8 @@ docker compose ps
 ### D　设置语音顺序，试一次点歌
 
 打开“音乐源” → “语音点歌优先级”，用“上移”“下移”排列，点“保存顺序”。从上到下依次尝试，数值 10 排在 20 前面。可以把 NAS 放第一，也可以先试酷狗或网易云。
+
+**只想听一位歌手？** 从 2.8.9 起，说“播放孙燕姿的歌”，音箱会按歌手署名筛选并随机挑一首。说“用酷狗音乐播放孙燕姿的歌”只会查酷狗。
 
 说“播放周杰伦的《简单爱》”时，音箱会依次尝试已启用的源。搜不到或无法起播，自动继续。NAS 整句没匹配时还会按歌名补搜，核对歌手。全部失败才提示一次。说“用酷狗音乐播放……”会限定平台。
 
